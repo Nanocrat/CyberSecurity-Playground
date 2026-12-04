@@ -4,7 +4,7 @@
 
 Cybersecurity Playground is an interactive educational game developed using Python.
 
-Players must escape three cybersecurity rooms by solving challenges related to cryptography, password security, and digital forensics.
+Players must escape three cybersecurity rooms by solving challenges related to cryptography, phishing awareness, and digital forensics.
 
 Each room contains **3 possible challenges**, and one is randomly selected whenever a new game starts.
 
@@ -24,19 +24,19 @@ Features:
 - Brute-force all 25 possible shifts, showing why Caesar is weak.
 - Hints that point towards the key.
 
-### Room 2 – Password Locker
+### Room 2 – Phishing Detector
 
-**Concept:** SHA-256 Hashing and Dictionary Attacks
+**Concept:** Phishing and Social Engineering
 
-Players encounter a leaked SHA-256 password hash and must discover the original password.
+Players are shown 5 emails and must decide whether each one is safe or phishing. They need 4 correct answers to unlock the room.
 
 Features:
-- 3 different password challenges.
-- Random password selection.
-- Only hashes are stored in the code, like a real login database.
-- Hash any word to compare it with the leaked hash.
-- Dictionary attack using `wordlist.txt`, run by the player.
-- Password verification by hashing the player's guess.
+- A randomizer decides whether each email is phishing (50% chance).
+- 4 fictional companies with 5 email templates, so no real brand is imitated.
+- Every phishing email has a disguised link: the text shows the real site, but the link goes to a lookalike domain.
+- 1–2 extra random red flags per phishing email: lookalike sender, urgency, generic greeting, a request for a password, or a `.exe` attachment.
+- "Inspect link" reveals where a link really goes, like hovering over it.
+- After each answer, an explanation lists the red flags, or why the email was safe.
 
 ### Room 3 – Server Room
 
@@ -60,11 +60,10 @@ Cybersecurity-Playground/
 │
 ├── main.py
 ├── room1_cipher.py
-├── room2_hash.py
+├── room2_phishing.py
 ├── room3_logs.py
 ├── gui.py
 │
-├── wordlist.txt
 ├── server.log
 │
 ├── tests/
@@ -80,7 +79,6 @@ Cybersecurity-Playground/
 
 - Python 3
 - Tkinter for the graphical user interface.
-- hashlib for SHA-256 hashing.
 - random for challenge selection.
 - unittest for automated testing.
 
@@ -117,9 +115,10 @@ The tests cover:
 - Every cipher challenge being solvable with its key.
 - Answer checking (case and spacing are ignored).
 - Random challenge selection.
-- SHA-256 hashing and password checking.
-- Dictionary attacks, progress reporting, and every password being in the wordlist.
-- Missing wordlist handling.
+- The phishing randomizer: both kinds of email appear, roughly half each.
+- Safe emails contain no tricks; phishing emails always have a fake link plus 1–2 other red flags.
+- Every red-flag trick appears, and the email display never reveals the real link.
+- Guess checking and explanations.
 - Server log analysis, including the sample `server.log`.
 - Malformed log handling.
 - Generated logs: the attacker has the most failures, red herrings exist, and timestamps are valid and in order.
@@ -131,10 +130,10 @@ The terminal rooms and the GUI use `input()` and windows, so they were tested by
 | Room | Attack or Technique | Security Defense |
 |---|---|---|
 | Room 1 | Caesar cipher | Modern encryption algorithms |
-| Room 2 | Dictionary attack | Strong unique passwords, salted password hashing, MFA |
+| Room 2 | Phishing email with a disguised link | Inspecting links before clicking, checking the sender's domain, spam filtering, user awareness training, MFA |
 | Room 3 | Repeated failed login attempts | Account lockout, rate limiting, MFA, SIEM monitoring |
 
-**Important:** SHA-256 is a general-purpose hash function. Real applications should use password-hashing algorithms such as Argon2id or bcrypt rather than plain SHA-256 for password storage.
+**Note:** all companies and domains in Room 2 are fictional, and the game only displays emails. It never sends them or opens any links.
 
 ## 👥 Team Responsibilities
 
@@ -147,8 +146,8 @@ The project is developed collaboratively by two students.
 - Testing Room 1 and Room 3.
 
 ### Member 2
-- Room 2 – SHA-256 and Dictionary Attack.
-- Wordlist management.
+- Room 2 – Phishing Detector.
+- Email templates and red flags.
 - Main game progression.
 - Testing Room 2.
 

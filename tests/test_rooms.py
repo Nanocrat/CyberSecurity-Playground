@@ -1,10 +1,12 @@
+import random
 import unittest
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 import room1_cipher
-import room2_hash
+import room2_phishing
 import room3_logs
 
 from room1_cipher import (
@@ -15,11 +17,12 @@ from room1_cipher import (
     get_random_challenge as get_room1_challenge
 )
 
-from room2_hash import (
-    sha256_of,
-    check_password,
-    dictionary_attack,
-    get_random_challenge as get_room2_challenge
+from room2_phishing import (
+    check_guess,
+    explain,
+    format_email,
+    generate_email,
+    inspect_link
 )
 
 from room3_logs import (
@@ -80,77 +83,81 @@ class RoomTests(unittest.TestCase):
 
     # ROOM 2 TESTS
 
-    def test_sha256(self):
-        self.assertEqual(
-            sha256_of("sunshine"),
-            "a941a4c4fd0c01cddef61b8be963bf4c1e2b0811c037ce3f1835fddf6ef6c223"
+    def make_emails(self, count=300, seed=1):
+        """Generate many emails with a fixed seed so results are repeatable."""
+        rng = random.Random(seed)
+        return [generate_email("Alex", rng=rng) for _ in range(count)]
+
+    def test_randomizer_makes_both_kinds(self):
+        emails = self.make_emails()
+        phishing = sum(email["is_phishing"] for email in emails)
+
+        # Roughly half should be phishing (allowing for chance).
+        self.assertGreater(phishing, 100)
+        self.assertLess(phishing, 200)
+
+    def test_safe_emails_have_no_tricks(self):
+        for email in self.make_emails():
+            if email["is_phishing"]:
+                continue
+
+            domain = email["brand_domain"]
+
+            self.assertEqual(email["red_flags"], [])
+            self.assertEqual(email["link_url"], email["link_text"])
+            self.assertEqual(urlparse(email["link_url"]).hostname, domain)
+            self.assertTrue(email["sender_address"].endswith("@" + domain))
+            self.assertIsNone(email["attachment"])
+            self.assertEqual(email["greeting"], "Hi Alex,")
+
+    def test_phishing_emails_always_have_a_fake_link(self):
+        for email in self.make_emails():
+            if not email["is_phishing"]:
+                continue
+
+            real_host = urlparse(email["link_text"]).hostname
+            actual_host = urlparse(email["link_url"]).hostname
+
+            # The visible text shows the real site, the link goes elsewhere.
+            self.assertEqual(real_host, email["brand_domain"])
+            self.assertNotEqual(actual_host, email["brand_domain"])
+
+            # The fake link plus 1 or 2 extra tricks.
+            self.assertIn(len(email["red_flags"]), (2, 3))
+
+    def test_every_trick_gets_used(self):
+        flags = " ".join(
+            " ".join(email["red_flags"]) for email in self.make_emails()
         )
 
-    def test_dictionary_attack(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+        for clue in ("The sender is", "24-hour", "Valued Customer",
+                     "asks for your password", ".exe"):
+            self.assertIn(clue, flags)
 
-            wordlist = Path(temp_dir) / "wordlist.txt"
+    def test_email_display_hides_real_link(self):
+        for email in self.make_emails():
+            text = format_email(email)
 
-            wordlist.write_text(
-                "password\nsunshine\nfootball\n",
-                encoding="utf-8"
-            )
+            self.assertIn(email["link_text"], text)
 
-            result = dictionary_attack(
-                sha256_of("sunshine"),
-                wordlist,
-                log=lambda message: None
-            )
+            if email["is_phishing"]:
+                self.assertNotIn(email["link_url"], text)
+                self.assertIn(email["link_url"], inspect_link(email))
 
-            self.assertEqual(result, "sunshine")
+    def test_check_guess_and_explain(self):
+        for email in self.make_emails(count=20):
+            truth = email["is_phishing"]
 
-    def test_dictionary_attack_reports_progress(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
+            self.assertTrue(check_guess(email, truth))
+            self.assertFalse(check_guess(email, not truth))
 
-            wordlist = Path(temp_dir) / "wordlist.txt"
-            wordlist.write_text("password\nsunshine\n", encoding="utf-8")
+            heading = explain(email)[0]
+            self.assertIn("PHISHING" if truth else "SAFE", heading)
 
-            messages = []
-
-            dictionary_attack(sha256_of("sunshine"), wordlist, log=messages.append)
-
-            self.assertIn("Attempt 1: Trying password", messages)
-            self.assertIn("\nPassword found: sunshine", messages)
-
-    def test_missing_wordlist(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-
-            missing_file = Path(temp_dir) / "missing.txt"
-
-            result = dictionary_attack(
-                sha256_of("sunshine"),
-                missing_file,
-                log=lambda message: None
-            )
-
-            self.assertIsNone(result)
-
-    def test_room2_random_challenge(self):
-        challenge = get_room2_challenge()
-
-        self.assertIn(challenge, room2_hash.CHALLENGES)
-
-    def test_every_room2_password_is_in_wordlist(self):
-        for challenge in room2_hash.CHALLENGES:
-            found = dictionary_attack(
-                challenge["hash"],
-                room2_hash.WORDLIST_PATH,
-                log=lambda message: None
-            )
-
-            self.assertIsNotNone(found)
-            self.assertTrue(check_password(challenge, found))
-
-    def test_check_password(self):
-        challenge = room2_hash.CHALLENGES[0]   # sunshine
-
-        self.assertTrue(check_password(challenge, "sunshine "))
-        self.assertFalse(check_password(challenge, "Sunshine"))
+    def test_brands_are_valid(self):
+        for brand in room2_phishing.BRANDS:
+            self.assertTrue(brand["templates"])
+            self.assertNotIn(brand["domain"], brand["fakes"])
 
     # ROOM 3 TESTS
 

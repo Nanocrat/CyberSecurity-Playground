@@ -1,7 +1,7 @@
 """Tkinter GUI for Cybersecurity Playground."""
 
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, scrolledtext
 import time
 
 from room1_cipher import (
@@ -11,11 +11,14 @@ from room1_cipher import (
     get_random_challenge as get_room1_challenge
 )
 
-from room2_hash import (
-    WORDLIST_PATH,
-    check_password,
-    dictionary_attack,
-    get_random_challenge as get_room2_challenge
+from room2_phishing import (
+    EMAILS_PER_ROUND,
+    PASS_MARK,
+    check_guess,
+    explain,
+    format_email,
+    generate_email,
+    inspect_link
 )
 
 from room3_logs import (
@@ -180,7 +183,7 @@ class CybersecurityPlayground:
     def output_box(self, text="", height=7):
         """Create ONE read-only output box. Update it with set_output()."""
 
-        box = tk.Text(
+        box = scrolledtext.ScrolledText(
             self.content,
             height=height,
             width=76,
@@ -378,81 +381,117 @@ class CybersecurityPlayground:
         answer_entry.bind("<Return>", lambda event: check())
 
     # --------------------------------
-    # ROOM 2 - PASSWORD HASH
+    # ROOM 2 - PHISHING DETECTOR
     # --------------------------------
 
     def show_room2(self):
+        """Start a fresh round of emails."""
 
-        challenge = get_room2_challenge()
+        self.room2_score = 0        # how many emails the player got right so far
+        self.room2_number = 1       # which email (1 to EMAILS_PER_ROUND) is on screen
 
-        self.clear_content()
+        self.show_email()           # draw the first email
 
+    def show_email(self):
+        """Show one random email with INSPECT LINK, SAFE and PHISHING buttons."""
+
+        # The randomizer decides here whether this email is phishing.
+        email = generate_email(self.player_name)
+
+        self.clear_content()        # remove the previous screen's widgets
+
+        # The second line doubles as the progress line, e.g.
+        # "Email 2 of 5  ·  Score: 1  ·  Get 4 right to unlock the room."
         self.heading(
-            "ROOM 2 — THE PASSWORD LOCKER",
-            "A leaked SHA-256 hash was discovered. Hashes can't be "
-            "reversed, but guesses can be hashed and compared."
+            "ROOM 2 — THE PHISHING DETECTOR",
+            f"Email {self.room2_number} of {EMAILS_PER_ROUND}  ·  "
+            f"Score: {self.room2_score}  ·  "
+            f"Get {PASS_MARK} right to unlock the room."
         )
 
-        self.label(
-            "LEAKED ENTRY  (admin)",
-            font=("Segoe UI", 12, "bold"),
-            fg=ACCENT,
-            pady=(2, 2)
-        )
-
-        tk.Label(
+        # The email itself, dark text on a light "card" so it looks like a mail app.
+        # ScrolledText = a Text box with a scrollbar, so nothing can be hidden
+        # off the bottom (an attachment line is an important clue).
+        card = scrolledtext.ScrolledText(
             self.content,
-            text=challenge["hash"],
-            font=("Consolas", 10),
-            bg=INPUT_BG,
-            fg=GREEN,
-            padx=12,
+            height=15,              # 15 lines tall
+            width=76,               # 76 characters wide
+            wrap="word",            # wrap long lines at spaces, not mid-word
+            font=("Segoe UI", 10),
+            bg="#f8fafc",
+            fg="#0f172a",
+            relief="flat",
+            padx=14,
             pady=8
-        ).pack(pady=4)
-
-        box = self.output_box(
-            "Run the dictionary attack to test every word in wordlist.txt."
         )
+        card.pack(fill="both", expand=True, pady=4)
 
-        def run_attack():
+        # format_email shows the link TEXT only, never where it really goes.
+        self.set_output(card, format_email(email))
 
-            self.set_output(box, "")
+        # A row for the three action buttons (filled in further down).
+        buttons = self.row()
 
-            dictionary_attack(
-                challenge["hash"],
-                WORDLIST_PATH,
-                log=lambda message: self.append_output(box, message)
-            )
+        # The box where link inspections and the explanation appear.
+        feedback = self.output_box("Inspect the link, then decide.", height=5)
 
-        self.button("RUN DICTIONARY ATTACK", run_attack)
+        def answer(guessed_phishing):
+            """Runs when SAFE (False) or PHISHING (True) is clicked."""
 
-        self.label("Enter the password:")
+            # Grey out both buttons so the same email can't be answered twice.
+            safe_button.config(state="disabled")
+            phishing_button.config(state="disabled")
 
-        password_entry = self.entry()
+            # Compare the guess with the truth and update the score.
+            if check_guess(email, guessed_phishing):
+                self.room2_score += 1
+                verdict = "Correct!"
+            else:
+                verdict = "Not quite."
 
-        def check():
+            # Show the verdict plus the reasons (the red flags, or why it was safe).
+            self.set_output(feedback, verdict + "\n" + "\n".join(explain(email)))
 
-            if check_password(challenge, password_entry.get()):
+            # Add the next button to the same row, so the screen doesn't grow.
+            # After the last email, it leads to the result instead.
+            is_last = self.room2_number == EMAILS_PER_ROUND
+            self.button("SEE RESULT" if is_last else "NEXT EMAIL", next_email, parent=buttons)
 
+        def next_email():
+            """Move to the next email, or finish the round."""
+
+            # More emails left in this round: count up and draw the next one.
+            if self.room2_number < EMAILS_PER_ROUND:
+                self.room2_number += 1
+                self.show_email()
+                return
+
+            # The round is over: did they reach the pass mark?
+            if self.room2_score >= PASS_MARK:
                 messagebox.showinfo(
                     "Unlocked",
-                    "Correct! Room 2 is complete."
+                    f"You scored {self.room2_score}/{EMAILS_PER_ROUND}. "
+                    "Room 2 is complete!"
                 )
-
                 self.show_room3()
-
             else:
-
                 messagebox.showwarning(
-                    "Try again",
-                    "Incorrect password."
+                    "Not enough",
+                    f"You scored {self.room2_score}/{EMAILS_PER_ROUND}. "
+                    f"You need {PASS_MARK}. Try a new batch of emails."
                 )
+                self.show_room2()   # start a brand-new round
 
-        actions = self.row()
-        self.button("SUBMIT PASSWORD", check, parent=actions)
-        self.button("HINT", lambda: self.show_hint(challenge["hint"]), parent=actions)
+        # INSPECT LINK reveals the real address, like hovering over a link.
+        self.button(
+            "INSPECT LINK",
+            lambda: self.append_output(feedback, inspect_link(email)),
+            parent=buttons
+        )
 
-        password_entry.bind("<Return>", lambda event: check())
+        # The lambdas pass False/True into answer() when clicked.
+        safe_button = self.button("IT'S SAFE", lambda: answer(False), parent=buttons)
+        phishing_button = self.button("IT'S PHISHING", lambda: answer(True), parent=buttons)
 
     # --------------------------------
     # ROOM 3 - LOG ANALYSIS
