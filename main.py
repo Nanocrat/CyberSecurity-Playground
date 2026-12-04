@@ -1,7 +1,7 @@
 import time
 
 from room1_cipher import room1
-from room2_hash import room2
+from room2_phishing import room2
 from room3_logs import room3
 
 
@@ -28,8 +28,9 @@ def main():
 
     # Each room keeps looping until its puzzle is solved,
     # so finishing one room leads straight into the next.
-    for play_room in (room1, room2, room3):
-        play_room()
+    room1()
+    room2(player_name)      # the phishing emails greet the player by name
+    room3()
 
     end_time = time.time()
     elapsed = int(end_time - start_time)
