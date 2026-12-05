@@ -70,6 +70,9 @@ Cybersecurity-Playground/
 │   ├── __init__.py
 │   └── test_rooms.py
 │
+├── docs/
+│   └── CODE_OVERVIEW.md   # short explanation of all the code
+│
 ├── requirements.txt
 ├── README.md
 └── .gitignore
